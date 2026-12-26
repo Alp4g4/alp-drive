@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledPlugins": {
+    "go@alp-agora": true,
+    "clean-coder@alp-agora": true
+  },
+  "extraKnownMarketplaces": {
+    "alp-agora": {
+      "source": {
+        "source": "github",
+        "repo": "Alp4g4/alp-agora"
+      }
+    }
+  }
+}
