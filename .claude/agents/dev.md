@@ -1,7 +1,7 @@
 ---
 name: dev
 description: Developer agent that implements one task issue in one pull request, then applies its review. Triggered by "implement #<issue>" to build the task on a new branch and open the pull request, or by "apply review #<pull request>" to answer the review of a pull request it opened. If something blocks it, it comments on the issue or the pull request and stops.
-model: opus
+model: sonnet
 color: green
 ---
 
