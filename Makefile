@@ -14,11 +14,11 @@ export GOOSE_DBSTRING ?= file:$(DATABASE_PATH)?_pragma=foreign_keys(1)&_time_for
 
 .DEFAULT_GOAL := help
 
-.PHONY: help run build test cover fmt vet check-deps tidy check clean skill-reload \
+.PHONY: help run build test cover fmt vet check-deps tidy check clean skill-reload agent-dev agent-dev-review \
 	migrate-create migrate-up migrate-down migrate-status migrate-check sqlc-generate sqlc-check
 
 help: ## list the targets
-	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 run: ## run the server (reads .env when present)
 	go run ./cmd/$(APP)
@@ -61,6 +61,16 @@ clean: ## remove the build output and the coverage profile
 skill-reload: ## update the alp-agora plugins of this project
 	claude plugin marketplace update alp-agora
 	@for p in $(PLUGINS); do claude plugin update $$p@alp-agora --scope project || exit 1; done
+
+agent-dev: ## run the dev agent on a task: make agent-dev task=4
+	@test -n "$(task)" || (echo "usage: make agent-dev task=<issue>" && exit 1)
+	$(MAKE) skill-reload
+	claude --agent dev "implement #$(task)"
+
+agent-dev-review: ## run the dev agent on the review of its pull request: make agent-dev-review pr=6
+	@test -n "$(pr)" || (echo "usage: make agent-dev-review pr=<pull request>" && exit 1)
+	$(MAKE) skill-reload
+	claude --agent dev "apply review #$(pr)"
 
 migrate-create: ## make migrate-create name=add_node_description
 	@test -n "$(name)" || (echo "usage: make migrate-create name=<verb>_<object>" && exit 1)
