@@ -17,11 +17,12 @@ const (
 )
 
 type NodeStore struct {
+	db      *sql.DB
 	queries *sqlcgen.Queries
 }
 
 func NewNodeStore(db *sql.DB) *NodeStore {
-	return &NodeStore{queries: sqlcgen.New(db)}
+	return &NodeStore{db: db, queries: sqlcgen.New(db)}
 }
 
 func (s *NodeStore) ExistsFolder(ctx context.Context, id uuid.UUID) (bool, error) {
@@ -125,4 +126,58 @@ func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	}
 
 	return children, nil
+}
+
+func (s *NodeStore) ExistsNode(ctx context.Context, id uuid.UUID) (bool, error) {
+	exists, err := s.queries.ExistsNode(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("checking node %s: %w", id, err)
+	}
+
+	return exists, nil
+}
+
+// DeleteNodeTree deletes the node and its descendants in one transaction and returns
+// the IDs of the files deleted. The nodes go one by one, the deepest first: the foreign
+// key is checked row by row, so a single DELETE of the whole subtree would fail.
+func (s *NodeStore) DeleteNodeTree(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("beginning deletion of node %s: %w", id, err)
+	}
+	defer tx.Rollback()
+
+	fileIDs, err := deleteSubtree(ctx, s.queries.WithTx(tx), id)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("committing deletion of node %s: %w", id, err)
+	}
+
+	return fileIDs, nil
+}
+
+func deleteSubtree(ctx context.Context, queries *sqlcgen.Queries, id uuid.UUID) ([]uuid.UUID, error) {
+	subtree, err := queries.ListSubtree(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("selecting subtree of node %s: %w", id, err)
+	}
+
+	var fileIDs []uuid.UUID
+	for _, row := range subtree {
+		nodeID, err := uuid.Parse(row.ID)
+		if err != nil {
+			return nil, fmt.Errorf("node %q has an invalid id: %w", row.ID, err)
+		}
+		if err := queries.DeleteNode(ctx, nodeID); err != nil {
+			return nil, fmt.Errorf("deleting node %s: %w", nodeID, err)
+		}
+		if row.Kind == kindFile {
+			fileIDs = append(fileIDs, nodeID)
+		}
+	}
+
+	return fileIDs, nil
 }

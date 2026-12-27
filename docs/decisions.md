@@ -52,3 +52,18 @@ use case asks for one node more than the limit to know if a page follows.
 - A NULL `parent_id` is the root: compare it with `IS`, and the unique index
   uses `coalesce(parent_id, '')`, because SQLite treats NULLs as distinct.
 - IDs are UUID v7 from the standard library `uuid` package, stored as TEXT.
+
+## Deleting a folder deletes its content
+
+`DeleteNodeUC` deletes a folder with everything under it, and the store does it
+in one transaction: a recursive CTE lists the subtree, then the nodes are
+deleted one by one, the deepest first. The foreign key stays `ON DELETE
+RESTRICT`, not `CASCADE`: deleting a non-empty folder is a decision of the use
+case, never a silent side effect of the schema. SQLite checks the foreign key
+row by row, so a single `DELETE ... WHERE id IN (subtree)` fails whatever the
+order.
+
+The rows go first, the contents after. A crash in between leaves orphan
+contents, invisible; the reverse would leave listed files without content. A
+content that fails to delete does not stop the others: the failures are
+returned together, and the nodes stay deleted.

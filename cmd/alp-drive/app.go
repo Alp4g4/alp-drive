@@ -21,6 +21,7 @@ type UseCases struct {
 	CreateFolder *nodeuc.CreateFolderUC
 	UploadFile   *nodeuc.UploadFileUC
 	ListChildren *nodeuc.ListChildrenUC
+	DeleteNode   *nodeuc.DeleteNodeUC
 }
 
 type App struct {
@@ -48,12 +49,13 @@ func NewApp(cfg Config) (*App, error) {
 		CreateFolder: nodeuc.NewCreateFolderUC(nodes, clk),
 		UploadFile:   nodeuc.NewUploadFileUC(nodes, contents, clk),
 		ListChildren: nodeuc.NewListChildrenUC(nodes),
+		DeleteNode:   nodeuc.NewDeleteNodeUC(nodes, contents),
 	}
 
 	logger := newLogger(cfg)
 	folders := httpapi.NewFolderHandler(useCases.CreateFolder, logger)
 	files := httpapi.NewFileHandler(useCases.UploadFile, logger)
-	children := httpapi.NewNodeHandler(useCases.ListChildren, logger)
+	children := httpapi.NewNodeHandler(useCases.ListChildren, useCases.DeleteNode, logger)
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: httpapi.NewRouter(folders, files, children),

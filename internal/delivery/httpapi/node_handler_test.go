@@ -121,3 +121,47 @@ func TestListNodesFails(t *testing.T) {
 		})
 	}
 }
+
+func deleteNode(deleter *fakeNodeDeleter, id string) *httptest.ResponseRecorder {
+	return serve(fakeUseCases{nodeDeleter: deleter}, httptest.NewRequest(http.MethodDelete, "/api/nodes/"+id, nil))
+}
+
+func TestDeleteNodeAnswersNoContent(t *testing.T) {
+	deleter := &fakeNodeDeleter{}
+
+	rec := deleteNode(deleter, photosID.String())
+
+	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Errorf("status = %d, body = %q, want 204 and no body", rec.Code, rec.Body)
+	}
+	if deleter.got.ID != photosID {
+		t.Errorf("input ID = %s, want %s", deleter.got.ID, photosID)
+	}
+}
+
+func TestDeleteNodeMapsErrors(t *testing.T) {
+	tests := map[string]struct {
+		id         string
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		"unknown node": {id: photosID.String(), err: nodeuc.ErrNodeNotFound, wantStatus: http.StatusNotFound, wantBody: `{"error":"node not found"}`},
+		"not a uuid":   {id: "photos", wantStatus: http.StatusBadRequest, wantBody: "id must be a uuid"},
+		"failure":      {id: photosID.String(), err: errors.New("disk error"), wantStatus: http.StatusInternalServerError, wantBody: `{"error":"internal error"}`},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			rec := deleteNode(&fakeNodeDeleter{err: tt.err}, tt.id)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d (body: %s)", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %s, want it to contain %q", rec.Body, tt.wantBody)
+			}
+			assertNoLeak(t, rec)
+		})
+	}
+}

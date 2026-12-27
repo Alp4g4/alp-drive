@@ -108,6 +108,15 @@ func TestAppCreatesFolderThenUploadsFileInIt(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"cat.png"`) {
 		t.Errorf("GET /api/nodes: status %d, body %s, want the uploaded file", rec.Code, rec.Body)
 	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/nodes/"+folder.ID, nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /api/nodes: status %d, body %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.ContentDir, file.ID)); !os.IsNotExist(err) {
+		t.Errorf("content of the deleted file still stored: %v", err)
+	}
 }
 
 func TestAppRunStopsWhenContextIsCancelled(t *testing.T) {

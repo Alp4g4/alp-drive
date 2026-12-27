@@ -7,5 +7,6 @@ func NewRouter(folders *FolderHandler, files *FileHandler, nodes *NodeHandler) h
 	mux.HandleFunc("POST /api/folders", folders.Create)
 	mux.HandleFunc("POST /api/files", files.Upload)
 	mux.HandleFunc("GET /api/nodes", nodes.List)
+	mux.HandleFunc("DELETE /api/nodes/{id}", nodes.Delete)
 	return mux
 }
