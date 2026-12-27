@@ -1,0 +1,23 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/infrastructure/sqlite/migrations
+    queries: internal/infrastructure/sqlite/queries
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/infrastructure/sqlite/sqlcgen
+        emit_pointers_for_null_types: true
+        overrides:
+          - column: node.id
+            go_type: uuid.UUID
+          - column: node.parent_id
+            nullable: true
+            go_type:
+              import: uuid
+              type: UUID
+              pointer: true
+          - column: node.name
+            go_type:
+              import: github.com/Alp4g4/alp-drive/internal/domain/node
+              type: Name

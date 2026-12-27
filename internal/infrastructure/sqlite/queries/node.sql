@@ -1,0 +1,38 @@
+-- name: CreateNode :exec
+INSERT INTO node (id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at)
+VALUES (@id, @kind, @name, sqlc.narg(parent_id), sqlc.narg(size_bytes), sqlc.narg(mime_type), @created_at, @updated_at);
+
+-- name: ExistsNodeOfKind :one
+-- pk_node is the index
+SELECT EXISTS (
+    SELECT 1 FROM node WHERE id = @id AND kind = @kind
+);
+
+-- name: ExistsNodeByParentAndName :one
+-- IS instead of =: it also matches a NULL parent_id, the root of the drive
+-- idx_node_parent_id_name is the index
+SELECT EXISTS (
+    SELECT 1 FROM node WHERE parent_id IS sqlc.narg(parent_id) AND name = @name
+);
+
+-- name: ListNodesByParent :many
+-- the first page of a folder: folders first, then by name
+-- idx_node_parent_id_kind_name is the index
+SELECT id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at
+FROM node
+WHERE parent_id IS sqlc.narg(parent_id)
+ORDER BY kind DESC, name
+LIMIT @limit_count;
+
+-- name: ListNodesByParentAfter :many
+-- the next pages: the keyset is the (kind, name) of the last node of the previous
+-- page, unique in a folder, read from its id
+-- idx_node_parent_id_kind_name is the index
+SELECT n.id, n.kind, n.name, n.parent_id, n.size_bytes, n.mime_type, n.created_at, n.updated_at
+FROM node n
+WHERE n.parent_id IS sqlc.narg(parent_id)
+  AND (n.kind < (SELECT prev.kind FROM node prev WHERE prev.id = @after_id)
+       OR (n.kind = (SELECT prev.kind FROM node prev WHERE prev.id = @after_id)
+           AND n.name > (SELECT prev.name FROM node prev WHERE prev.id = @after_id)))
+ORDER BY n.kind DESC, n.name
+LIMIT @limit_count;

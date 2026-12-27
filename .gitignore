@@ -35,3 +35,12 @@ go.work.sum
 
 # Build output
 bin/
+
+# SQLite databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Stored file contents
+data/
