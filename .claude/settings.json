@@ -11,5 +11,64 @@
         "repo": "Alp4g4/alp-agora"
       }
     }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(make check)",
+      "Bash(make test)",
+      "Bash(make build)",
+      "Bash(make fmt)",
+      "Bash(make vet)",
+      "Bash(make check-deps)",
+      "Bash(make tidy)",
+      "Bash(make sqlc-generate)",
+      "Bash(make sqlc-check)",
+      "Bash(make migrate-check)",
+      "Bash(make migrate-status)",
+      "Bash(make migrate-create *)",
+      "Bash(go test *)",
+      "Bash(go build *)",
+      "Bash(go vet *)",
+      "Bash(go list *)",
+      "Bash(go doc *)",
+      "Bash(go mod tidy)",
+      "Bash(go tool sqlc *)",
+      "Bash(go tool goose *)",
+      "Bash(go tool cover *)",
+      "Bash(gofmt *)",
+      "Bash(scripts/check-deps.sh)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)"
+    ],
+    "ask": [
+      "Bash(make migrate-up)",
+      "Bash(make migrate-down)",
+      "Bash(git commit *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Bash(cat .env)",
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(rm -rf data*)",
+      "Edit(./internal/infrastructure/sqlite/sqlcgen/**)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -e '.stop_hook_active' >/dev/null && exit 0; out=$(make -C \"$CLAUDE_PROJECT_DIR\" check 2>&1) || { echo \"$out\" | tail -n 60 >&2; exit 2; }",
+            "timeout": 300,
+            "statusMessage": "make check"
+          }
+        ]
+      }
+    ]
   }
 }
