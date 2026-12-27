@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 	"uuid"
 
 	nodeuc "github.com/Alp4g4/alp-drive/internal/application/usecases/node"
@@ -104,13 +105,7 @@ func (s *NodeStore) listNodes(ctx context.Context, query nodeuc.ChildrenQuery) (
 func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	var children nodeuc.Children
 	for _, row := range rows {
-		common := node.Node{
-			ID:        row.ID,
-			Name:      row.Name,
-			ParentID:  row.ParentID,
-			CreatedAt: row.CreatedAt,
-			UpdatedAt: row.UpdatedAt,
-		}
+		common := toNode(row)
 
 		switch row.Kind {
 		case kindFolder:
@@ -126,6 +121,46 @@ func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	}
 
 	return children, nil
+}
+
+func toNode(row sqlcgen.Node) node.Node {
+	return node.Node{
+		ID:        row.ID,
+		Name:      row.Name,
+		ParentID:  row.ParentID,
+		CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
+	}
+}
+
+func (s *NodeStore) GetNode(ctx context.Context, id uuid.UUID) (node.Node, error) {
+	row, err := s.queries.GetNode(ctx, id)
+	if err != nil {
+		return node.Node{}, fmt.Errorf("selecting node %s: %w", id, err)
+	}
+
+	return toNode(row), nil
+}
+
+func (s *NodeStore) IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (bool, error) {
+	inside, err := s.queries.IsNodeInSubtree(ctx, sqlcgen.IsNodeInSubtreeParams{RootID: rootID, ID: id})
+	if err != nil {
+		return false, fmt.Errorf("searching node %s under node %s: %w", id, rootID, err)
+	}
+
+	return inside, nil
+}
+
+func (s *NodeStore) MoveNode(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, updatedAt time.Time) error {
+	updated, err := s.queries.MoveNode(ctx, sqlcgen.MoveNodeParams{ID: id, ParentID: parentID, UpdatedAt: updatedAt})
+	if err != nil {
+		return fmt.Errorf("updating parent of node %s: %w", id, err)
+	}
+	if updated == 0 {
+		return fmt.Errorf("updating parent of node %s: no row updated", id)
+	}
+
+	return nil
 }
 
 func (s *NodeStore) ExistsNode(ctx context.Context, id uuid.UUID) (bool, error) {

@@ -32,6 +32,9 @@ func (e errorWriter) writeError(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, nodeuc.ErrNameAlreadyTaken):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "name already taken in this folder"})
 
+	case errors.Is(err, nodeuc.ErrFolderMovedIntoItself):
+		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "a folder cannot be moved into itself"})
+
 	case errors.Is(err, nodeuc.ErrFileTooLarge):
 		writeJSON(w, http.StatusRequestEntityTooLarge, errorResponse{Error: "file too large"})
 

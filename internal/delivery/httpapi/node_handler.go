@@ -22,14 +22,23 @@ type nodeDeleter interface {
 	Execute(ctx context.Context, input nodeuc.DeleteNodeInput) error
 }
 
+type nodeMover interface {
+	Execute(ctx context.Context, input nodeuc.MoveNodeInput) error
+}
+
+type NodeUseCases struct {
+	ChildrenLister childrenLister
+	NodeDeleter    nodeDeleter
+	NodeMover      nodeMover
+}
+
 type NodeHandler struct {
-	childrenLister childrenLister
-	nodeDeleter    nodeDeleter
+	useCases NodeUseCases
 	errorWriter
 }
 
-func NewNodeHandler(lister childrenLister, deleter nodeDeleter, logger *slog.Logger) *NodeHandler {
-	return &NodeHandler{childrenLister: lister, nodeDeleter: deleter, errorWriter: errorWriter{logger: logger}}
+func NewNodeHandler(useCases NodeUseCases, logger *slog.Logger) *NodeHandler {
+	return &NodeHandler{useCases: useCases, errorWriter: errorWriter{logger: logger}}
 }
 
 func (h *NodeHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +48,7 @@ func (h *NodeHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page, err := h.childrenLister.Execute(r.Context(), input)
+	page, err := h.useCases.ChildrenLister.Execute(r.Context(), input)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -49,18 +58,63 @@ func (h *NodeHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NodeHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(r.PathValue("id"))
+	id, err := parseID("id", r.PathValue("id"))
 	if err != nil {
-		h.writeError(w, r, fmt.Errorf("%w: id must be a uuid", errMalformed))
+		h.writeError(w, r, err)
 		return
 	}
 
-	if err := h.nodeDeleter.Execute(r.Context(), nodeuc.DeleteNodeInput{ID: id}); err != nil {
+	if err := h.useCases.NodeDeleter.Execute(r.Context(), nodeuc.DeleteNodeInput{ID: id}); err != nil {
 		h.writeError(w, r, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *NodeHandler) Move(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID("id", r.PathValue("id"))
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	var req moveNodeRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	input, err := req.toInput(id)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	if err := h.useCases.NodeMover.Execute(r.Context(), input); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type moveNodeRequest struct {
+	ParentID *string `json:"parent_id"`
+}
+
+func (req moveNodeRequest) toInput(id uuid.UUID) (nodeuc.MoveNodeInput, error) {
+	if req.ParentID == nil {
+		return nodeuc.MoveNodeInput{ID: id}, nil
+	}
+
+	// not parseOptionalID: it reads "" as the root, and a move must not go there by mistake
+	parentID, err := parseID("parent_id", *req.ParentID)
+	if err != nil {
+		return nodeuc.MoveNodeInput{}, err
+	}
+
+	return nodeuc.MoveNodeInput{ID: id, ParentID: &parentID}, nil
 }
 
 type listNodesQuery url.Values
@@ -146,12 +200,21 @@ func parseOptionalID(field string, raw *string) (*uuid.UUID, error) {
 		return nil, nil
 	}
 
-	id, err := uuid.Parse(*raw)
+	id, err := parseID(field, *raw)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s must be a uuid", errMalformed, field)
+		return nil, err
 	}
 
 	return &id, nil
+}
+
+func parseID(field, raw string) (uuid.UUID, error) {
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil(), fmt.Errorf("%w: %s must be a uuid", errMalformed, field)
+	}
+
+	return id, nil
 }
 
 func formatOptionalID(id *uuid.UUID) *string {

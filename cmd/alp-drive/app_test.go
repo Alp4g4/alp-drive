@@ -109,6 +109,14 @@ func TestAppCreatesFolderThenUploadsFileInIt(t *testing.T) {
 		t.Errorf("GET /api/nodes: status %d, body %s, want the uploaded file", rec.Code, rec.Body)
 	}
 
+	for _, body := range []string{`{}`, `{"parent_id":"` + folder.ID + `"}`} {
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/nodes/"+file.ID+"/move", strings.NewReader(body)))
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("POST /api/nodes/{id}/move %s: status %d, body %s", body, rec.Code, rec.Body)
+		}
+	}
+
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/nodes/"+folder.ID, nil))
 	if rec.Code != http.StatusNoContent {

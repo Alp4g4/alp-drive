@@ -106,6 +106,55 @@ func (q *Queries) ExistsNodeOfKind(ctx context.Context, arg ExistsNodeOfKindPara
 	return exists, err
 }
 
+const getNode = `-- name: GetNode :one
+SELECT id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at
+FROM node
+WHERE id = ?1
+`
+
+// pk_node is the index
+func (q *Queries) GetNode(ctx context.Context, id uuid.UUID) (Node, error) {
+	row := q.db.QueryRowContext(ctx, getNode, id)
+	var i Node
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Name,
+		&i.ParentID,
+		&i.SizeBytes,
+		&i.MimeType,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const isNodeInSubtree = `-- name: IsNodeInSubtree :one
+WITH RECURSIVE subtree AS (
+    SELECT root.id FROM node root WHERE root.id = ?1
+    UNION ALL
+    SELECT child.id
+    FROM node child
+    JOIN subtree ON child.parent_id = subtree.id
+)
+SELECT EXISTS (
+    SELECT 1 FROM node n JOIN subtree ON subtree.id = n.id WHERE n.id = ?2
+)
+`
+
+type IsNodeInSubtreeParams struct {
+	RootID uuid.UUID
+	ID     uuid.UUID
+}
+
+// pk_node and idx_node_parent_id_name are the indexes
+func (q *Queries) IsNodeInSubtree(ctx context.Context, arg IsNodeInSubtreeParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isNodeInSubtree, arg.RootID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listNodesByParent = `-- name: ListNodesByParent :many
 SELECT id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at
 FROM node
@@ -245,4 +294,25 @@ func (q *Queries) ListSubtree(ctx context.Context, id uuid.UUID) ([]ListSubtreeR
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveNode = `-- name: MoveNode :execrows
+UPDATE node
+SET parent_id = ?1, updated_at = ?2
+WHERE id = ?3
+`
+
+type MoveNodeParams struct {
+	ParentID  *uuid.UUID
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+// pk_node is the index
+func (q *Queries) MoveNode(ctx context.Context, arg MoveNodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, moveNode, arg.ParentID, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
