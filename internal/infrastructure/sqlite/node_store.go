@@ -144,19 +144,7 @@ func (s *NodeStore) DeleteNodeTree(ctx context.Context, id uuid.UUID) ([]uuid.UU
 	}
 	defer tx.Rollback()
 
-	fileIDs, err := deleteSubtree(ctx, s.queries.WithTx(tx), id)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("committing deletion of node %s: %w", id, err)
-	}
-
-	return fileIDs, nil
-}
-
-func deleteSubtree(ctx context.Context, queries *sqlcgen.Queries, id uuid.UUID) ([]uuid.UUID, error) {
+	queries := s.queries.WithTx(tx)
 	subtree, err := queries.ListSubtree(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("selecting subtree of node %s: %w", id, err)
@@ -174,6 +162,10 @@ func deleteSubtree(ctx context.Context, queries *sqlcgen.Queries, id uuid.UUID) 
 		if row.Kind == kindFile {
 			fileIDs = append(fileIDs, nodeID)
 		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("committing deletion of node %s: %w", id, err)
 	}
 
 	return fileIDs, nil

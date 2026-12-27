@@ -39,10 +39,6 @@ func (uc *DeleteNodeUC) Execute(ctx context.Context, input DeleteNodeInput) erro
 		return fmt.Errorf("deleting node %s: %w", input.ID, err)
 	}
 
-	return uc.deleteContents(ctx, fileIDs)
-}
-
-func (uc *DeleteNodeUC) deleteContents(ctx context.Context, fileIDs []uuid.UUID) error {
 	var failures []error
 	for _, id := range fileIDs {
 		if err := uc.contents.DeleteContent(ctx, id.String()); err != nil {
