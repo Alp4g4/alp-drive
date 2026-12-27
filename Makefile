@@ -14,11 +14,11 @@ export GOOSE_DBSTRING ?= file:$(DATABASE_PATH)?_pragma=foreign_keys(1)&_time_for
 
 .DEFAULT_GOAL := help
 
-.PHONY: help run build test cover fmt vet check-deps tidy check clean skill-reload agent-dev agent-dev-review \
+.PHONY: help run build test cover fmt vet check-deps tidy check clean skill-reload agent-dev agent-dev-review agent-techlead agent-techlead-revise \
 	migrate-create migrate-up migrate-down migrate-status migrate-check sqlc-generate sqlc-check
 
 help: ## list the targets
-	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
 
 run: ## run the server (reads .env when present)
 	go run ./cmd/$(APP)
@@ -71,6 +71,16 @@ agent-dev-review: ## run the dev agent on the review of its pull request: make a
 	@test -n "$(pr)" || (echo "usage: make agent-dev-review pr=<pull request>" && exit 1)
 	$(MAKE) skill-reload
 	claude --agent dev "apply review #$(pr)"
+
+agent-techlead: ## run the tech lead agent on a spec: make agent-techlead spec=8
+	@test -n "$(spec)" || (echo "usage: make agent-techlead spec=<issue>" && exit 1)
+	$(MAKE) skill-reload
+	claude --agent techlead "plan #$(spec)"
+
+agent-techlead-revise: ## run the tech lead agent on the comments of its plan: make agent-techlead-revise spec=8
+	@test -n "$(spec)" || (echo "usage: make agent-techlead-revise spec=<issue>" && exit 1)
+	$(MAKE) skill-reload
+	claude --agent techlead "revise #$(spec)"
 
 migrate-create: ## make migrate-create name=add_node_description
 	@test -n "$(name)" || (echo "usage: make migrate-create name=<verb>_<object>" && exit 1)
