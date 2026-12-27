@@ -107,22 +107,28 @@ func (q *Queries) ExistsNodeOfKind(ctx context.Context, arg ExistsNodeOfKindPara
 }
 
 const getNode = `-- name: GetNode :one
-SELECT id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at
+SELECT id, name, parent_id, created_at, updated_at
 FROM node
 WHERE id = ?1
 `
 
+type GetNodeRow struct {
+	ID        uuid.UUID
+	Name      node.Name
+	ParentID  *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// the columns of node.Node, in its order, so the store casts the row
 // pk_node is the index
-func (q *Queries) GetNode(ctx context.Context, id uuid.UUID) (Node, error) {
+func (q *Queries) GetNode(ctx context.Context, id uuid.UUID) (GetNodeRow, error) {
 	row := q.db.QueryRowContext(ctx, getNode, id)
-	var i Node
+	var i GetNodeRow
 	err := row.Scan(
 		&i.ID,
-		&i.Kind,
 		&i.Name,
 		&i.ParentID,
-		&i.SizeBytes,
-		&i.MimeType,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

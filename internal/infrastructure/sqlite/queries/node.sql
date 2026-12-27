@@ -60,8 +60,9 @@ SELECT subtree.id, subtree.kind, subtree.depth FROM subtree ORDER BY subtree.dep
 DELETE FROM node WHERE id = @id;
 
 -- name: GetNode :one
+-- the columns of node.Node, in its order, so the store casts the row
 -- pk_node is the index
-SELECT id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at
+SELECT id, name, parent_id, created_at, updated_at
 FROM node
 WHERE id = @id;
 

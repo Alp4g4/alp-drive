@@ -104,7 +104,13 @@ func (s *NodeStore) listNodes(ctx context.Context, query nodeuc.ChildrenQuery) (
 func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	var children nodeuc.Children
 	for _, row := range rows {
-		common := toNode(row)
+		common := node.Node{
+			ID:        row.ID,
+			Name:      row.Name,
+			ParentID:  row.ParentID,
+			CreatedAt: row.CreatedAt,
+			UpdatedAt: row.UpdatedAt,
+		}
 
 		switch row.Kind {
 		case kindFolder:
@@ -122,23 +128,13 @@ func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	return children, nil
 }
 
-func toNode(row sqlcgen.Node) node.Node {
-	return node.Node{
-		ID:        row.ID,
-		Name:      row.Name,
-		ParentID:  row.ParentID,
-		CreatedAt: row.CreatedAt,
-		UpdatedAt: row.UpdatedAt,
-	}
-}
-
 func (s *NodeStore) GetNode(ctx context.Context, id uuid.UUID) (node.Node, error) {
 	row, err := s.queries.GetNode(ctx, id)
 	if err != nil {
 		return node.Node{}, fmt.Errorf("selecting node %s: %w", id, err)
 	}
 
-	return toNode(row), nil
+	return node.Node(row), nil
 }
 
 func (s *NodeStore) IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (bool, error) {
