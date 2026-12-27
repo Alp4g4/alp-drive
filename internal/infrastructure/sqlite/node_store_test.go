@@ -421,7 +421,7 @@ func TestIsNodeInSubtree(t *testing.T) {
 	}
 }
 
-func TestMoveNodeChangesOnlyTheParentAndTheUpdateTime(t *testing.T) {
+func TestUpdateNodeMovesOnlyThatNode(t *testing.T) {
 	ctx := context.Background()
 	store := NewNodeStore(newTestDB(t))
 	photos := mustCreateFolder(t, store, newNode("Photos", nil))
@@ -430,8 +430,10 @@ func TestMoveNodeChangesOnlyTheParentAndTheUpdateTime(t *testing.T) {
 	movedAt := trip.UpdatedAt.Add(time.Hour)
 
 	for _, parentID := range []*uuid.UUID{&photos.ID, nil} {
-		if err := store.MoveNode(ctx, trip.ID, parentID, movedAt); err != nil {
-			t.Fatalf("MoveNode into %v: %v", parentID, err)
+		moved := trip.Node
+		moved.ParentID, moved.UpdatedAt = parentID, movedAt
+		if err := store.UpdateNode(ctx, moved); err != nil {
+			t.Fatalf("UpdateNode into %v: %v", parentID, err)
 		}
 
 		got, err := store.GetNode(ctx, trip.ID)
@@ -455,10 +457,29 @@ func TestMoveNodeChangesOnlyTheParentAndTheUpdateTime(t *testing.T) {
 	}
 }
 
-func TestMoveNodeFailsWhenNoRowMatches(t *testing.T) {
+func TestUpdateNodeFailsWhenNoRowMatches(t *testing.T) {
 	store := NewNodeStore(newTestDB(t))
 
-	if err := store.MoveNode(context.Background(), uuid.NewV7(), nil, time.Now().UTC()); err == nil {
-		t.Error("MoveNode succeeded, want an error")
+	if err := store.UpdateNode(context.Background(), newNode("Ghost", nil)); err == nil {
+		t.Error("UpdateNode succeeded, want an error")
+	}
+}
+
+func TestUpdateNodeSavesTheNewName(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	renamed := mustCreateFolder(t, store, newNode("Trip", nil)).Node
+	renamed.Name = "Holidays"
+
+	if err := store.UpdateNode(ctx, renamed); err != nil {
+		t.Fatalf("UpdateNode: %v", err)
+	}
+
+	got, err := store.GetNode(ctx, renamed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != renamed.Name {
+		t.Errorf("name = %q, want %q", got.Name, renamed.Name)
 	}
 }

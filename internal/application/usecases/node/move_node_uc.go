@@ -3,7 +3,6 @@ package node
 import (
 	"context"
 	"fmt"
-	"time"
 	"uuid"
 
 	"github.com/Alp4g4/alp-drive/internal/application/ports/clock"
@@ -16,7 +15,7 @@ type moveNodeRepository interface {
 	ExistsNodeByName(ctx context.Context, parentID *uuid.UUID, name node.Name) (bool, error)
 	GetNode(ctx context.Context, id uuid.UUID) (node.Node, error)
 	IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (bool, error)
-	MoveNode(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, updatedAt time.Time) error
+	UpdateNode(ctx context.Context, updated node.Node) error
 }
 
 type MoveNodeUC struct {
@@ -46,7 +45,9 @@ func (uc *MoveNodeUC) Execute(ctx context.Context, input MoveNodeInput) error {
 		return err
 	}
 
-	if err := uc.nodes.MoveNode(ctx, moved.ID, input.ParentID, uc.clock.Now()); err != nil {
+	moved.ParentID = input.ParentID
+	moved.UpdatedAt = uc.clock.Now()
+	if err := uc.nodes.UpdateNode(ctx, moved); err != nil {
 		return fmt.Errorf("moving node %s: %w", moved.ID, err)
 	}
 

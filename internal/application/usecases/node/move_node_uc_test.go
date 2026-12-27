@@ -10,20 +10,14 @@ import (
 	"github.com/Alp4g4/alp-drive/internal/domain/node"
 )
 
-type recordedMove struct {
-	id        uuid.UUID
-	parentID  *uuid.UUID
-	updatedAt time.Time
-}
-
 type fakeMoveRepository struct {
 	nodes      map[uuid.UUID]node.Node
 	folders    map[uuid.UUID]bool
 	subtree    map[uuid.UUID]bool
 	takenNames map[node.Name]bool
-	moves      []recordedMove
+	updates    []node.Node
 
-	existsNodeErr, getErr, existsFolderErr, subtreeErr, existsNameErr, moveErr error
+	existsNodeErr, getErr, existsFolderErr, subtreeErr, existsNameErr, updateErr error
 }
 
 func (r *fakeMoveRepository) ExistsNode(_ context.Context, id uuid.UUID) (bool, error) {
@@ -47,11 +41,11 @@ func (r *fakeMoveRepository) ExistsNodeByName(_ context.Context, _ *uuid.UUID, n
 	return r.takenNames[name], r.existsNameErr
 }
 
-func (r *fakeMoveRepository) MoveNode(_ context.Context, id uuid.UUID, parentID *uuid.UUID, updatedAt time.Time) error {
-	if r.moveErr != nil {
-		return r.moveErr
+func (r *fakeMoveRepository) UpdateNode(_ context.Context, updated node.Node) error {
+	if r.updateErr != nil {
+		return r.updateErr
 	}
-	r.moves = append(r.moves, recordedMove{id: id, parentID: parentID, updatedAt: updatedAt})
+	r.updates = append(r.updates, updated)
 	return nil
 }
 
@@ -91,12 +85,12 @@ func TestMoveNodeSavesTheNewParent(t *testing.T) {
 				t.Fatalf("Execute: %v", err)
 			}
 
-			if len(f.repo.moves) != 1 {
-				t.Fatalf("moves = %d, want 1", len(f.repo.moves))
+			if len(f.repo.updates) != 1 {
+				t.Fatalf("updates = %d, want 1", len(f.repo.updates))
 			}
-			move := f.repo.moves[0]
-			if move.id != f.movedID || !isSameParent(move.parentID, target) || !move.updatedAt.Equal(moveNow) {
-				t.Errorf("move = %+v, want node %s into %v at %v", move, f.movedID, target, moveNow)
+			got := f.repo.updates[0]
+			if got.ID != f.movedID || got.Name != "Trip" || !isSameParent(got.ParentID, target) || !got.UpdatedAt.Equal(moveNow) {
+				t.Errorf("updated node = %+v, want Trip %s into %v at %v", got, f.movedID, target, moveNow)
 			}
 		})
 	}
@@ -116,8 +110,8 @@ func TestMoveNodeIntoItsCurrentParentWritesNothing(t *testing.T) {
 			if err := f.uc.Execute(context.Background(), MoveNodeInput{ID: f.movedID, ParentID: parent}); err != nil {
 				t.Fatalf("Execute: %v", err)
 			}
-			if len(f.repo.moves) != 0 {
-				t.Errorf("moves = %+v, want none", f.repo.moves)
+			if len(f.repo.updates) != 0 {
+				t.Errorf("updates = %+v, want none", f.repo.updates)
 			}
 		})
 	}
@@ -141,7 +135,7 @@ func TestMoveNodeFails(t *testing.T) {
 		"checking target fails": {func(f *moveFixture, _ *MoveNodeInput) { f.repo.existsFolderErr = down }, down},
 		"subtree check fails":   {func(f *moveFixture, _ *MoveNodeInput) { f.repo.subtreeErr = down }, down},
 		"name check fails":      {func(f *moveFixture, _ *MoveNodeInput) { f.repo.existsNameErr = down }, down},
-		"saving fails":          {func(f *moveFixture, _ *MoveNodeInput) { f.repo.moveErr = down }, down},
+		"saving fails":          {func(f *moveFixture, _ *MoveNodeInput) { f.repo.updateErr = down }, down},
 	}
 
 	for label, tt := range tests {
@@ -155,7 +149,7 @@ func TestMoveNodeFails(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("err = %v, want %v", err, tt.wantErr)
 			}
-			if len(f.repo.moves) != 0 {
+			if len(f.repo.updates) != 0 {
 				t.Error("the node was moved")
 			}
 		})

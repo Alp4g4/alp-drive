@@ -296,21 +296,27 @@ func (q *Queries) ListSubtree(ctx context.Context, id uuid.UUID) ([]ListSubtreeR
 	return items, nil
 }
 
-const moveNode = `-- name: MoveNode :execrows
+const updateNode = `-- name: UpdateNode :execrows
 UPDATE node
-SET parent_id = ?1, updated_at = ?2
-WHERE id = ?3
+SET name = ?1, parent_id = ?2, updated_at = ?3
+WHERE id = ?4
 `
 
-type MoveNodeParams struct {
+type UpdateNodeParams struct {
+	Name      node.Name
 	ParentID  *uuid.UUID
 	UpdatedAt time.Time
 	ID        uuid.UUID
 }
 
 // pk_node is the index
-func (q *Queries) MoveNode(ctx context.Context, arg MoveNodeParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, moveNode, arg.ParentID, arg.UpdatedAt, arg.ID)
+func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateNode,
+		arg.Name,
+		arg.ParentID,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

@@ -78,8 +78,8 @@ SELECT EXISTS (
     SELECT 1 FROM node n JOIN subtree ON subtree.id = n.id WHERE n.id = @id
 );
 
--- name: MoveNode :execrows
+-- name: UpdateNode :execrows
 -- pk_node is the index
 UPDATE node
-SET parent_id = sqlc.narg(parent_id), updated_at = @updated_at
+SET name = @name, parent_id = sqlc.narg(parent_id), updated_at = @updated_at
 WHERE id = @id;

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"time"
 	"uuid"
 
 	nodeuc "github.com/Alp4g4/alp-drive/internal/application/usecases/node"
@@ -151,13 +150,18 @@ func (s *NodeStore) IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (
 	return inside, nil
 }
 
-func (s *NodeStore) MoveNode(ctx context.Context, id uuid.UUID, parentID *uuid.UUID, updatedAt time.Time) error {
-	updated, err := s.queries.MoveNode(ctx, sqlcgen.MoveNodeParams{ID: id, ParentID: parentID, UpdatedAt: updatedAt})
+func (s *NodeStore) UpdateNode(ctx context.Context, updated node.Node) error {
+	rowCount, err := s.queries.UpdateNode(ctx, sqlcgen.UpdateNodeParams{
+		ID:        updated.ID,
+		Name:      updated.Name,
+		ParentID:  updated.ParentID,
+		UpdatedAt: updated.UpdatedAt,
+	})
 	if err != nil {
-		return fmt.Errorf("updating parent of node %s: %w", id, err)
+		return fmt.Errorf("updating node %s: %w", updated.ID, err)
 	}
-	if updated == 0 {
-		return fmt.Errorf("updating parent of node %s: no row updated", id)
+	if rowCount == 0 {
+		return fmt.Errorf("updating node %s: no row updated", updated.ID)
 	}
 
 	return nil
