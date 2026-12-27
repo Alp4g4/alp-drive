@@ -25,8 +25,6 @@ type DeleteNodeInput struct {
 	ID uuid.UUID
 }
 
-// Execute deletes the rows first and the contents after: a crash in between leaves
-// invisible orphan contents, where the reverse would leave listed files without content.
 func (uc *DeleteNodeUC) Execute(ctx context.Context, input DeleteNodeInput) error {
 	exists, err := uc.nodes.ExistsNode(ctx, input.ID)
 	if err != nil {

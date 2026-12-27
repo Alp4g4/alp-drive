@@ -137,9 +137,6 @@ func (s *NodeStore) ExistsNode(ctx context.Context, id uuid.UUID) (bool, error) 
 	return exists, nil
 }
 
-// DeleteNodeTree deletes the node and its descendants in one transaction and returns
-// the IDs of the files deleted. The nodes go one by one, the deepest first: the foreign
-// key is checked row by row, so a single DELETE of the whole subtree would fail.
 func (s *NodeStore) DeleteNodeTree(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
