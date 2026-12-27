@@ -2,7 +2,7 @@
 name: Task
 about: A technical task of a spec, implemented in one pull request
 title: ""
-labels: []
+labels: [task]
 ---
 
 ## Context
