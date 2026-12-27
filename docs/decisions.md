@@ -67,3 +67,12 @@ The rows go first, the contents after. A crash in between leaves orphan
 contents, invisible; the reverse would leave listed files without content. A
 content that fails to delete does not stop the others: the failures are
 returned together, and the nodes stay deleted.
+
+## Moving a node
+
+A move is `POST /api/nodes/{id}/move`, not a `PATCH`: it is an action with its
+own checks, not a field update, and it leaves `PATCH` free for renaming.
+
+The checks of a move and its update are not in one transaction: two concurrent
+moves could still put a folder inside its own subtree. Accepted for a drive with
+a single user.

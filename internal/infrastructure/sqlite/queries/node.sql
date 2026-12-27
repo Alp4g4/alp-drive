@@ -58,3 +58,29 @@ SELECT subtree.id, subtree.kind, subtree.depth FROM subtree ORDER BY subtree.dep
 -- name: DeleteNode :exec
 -- pk_node is the index
 DELETE FROM node WHERE id = @id;
+
+-- name: GetNode :one
+-- the columns of node.Node, in its order, so the store casts the row
+-- pk_node is the index
+SELECT id, name, parent_id, created_at, updated_at
+FROM node
+WHERE id = @id;
+
+-- name: IsNodeInSubtree :one
+-- pk_node and idx_node_parent_id_name are the indexes
+WITH RECURSIVE subtree AS (
+    SELECT root.id FROM node root WHERE root.id = @root_id
+    UNION ALL
+    SELECT child.id
+    FROM node child
+    JOIN subtree ON child.parent_id = subtree.id
+)
+SELECT EXISTS (
+    SELECT 1 FROM node n JOIN subtree ON subtree.id = n.id WHERE n.id = @id
+);
+
+-- name: UpdateNode :execrows
+-- pk_node is the index
+UPDATE node
+SET name = @name, parent_id = sqlc.narg(parent_id), updated_at = @updated_at
+WHERE id = @id;

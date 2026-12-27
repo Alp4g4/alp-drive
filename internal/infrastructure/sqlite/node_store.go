@@ -128,6 +128,41 @@ func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	return children, nil
 }
 
+func (s *NodeStore) GetNode(ctx context.Context, id uuid.UUID) (node.Node, error) {
+	row, err := s.queries.GetNode(ctx, id)
+	if err != nil {
+		return node.Node{}, fmt.Errorf("selecting node %s: %w", id, err)
+	}
+
+	return node.Node(row), nil
+}
+
+func (s *NodeStore) IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (bool, error) {
+	inside, err := s.queries.IsNodeInSubtree(ctx, sqlcgen.IsNodeInSubtreeParams{RootID: rootID, ID: id})
+	if err != nil {
+		return false, fmt.Errorf("searching node %s under node %s: %w", id, rootID, err)
+	}
+
+	return inside, nil
+}
+
+func (s *NodeStore) UpdateNode(ctx context.Context, updated node.Node) error {
+	rowCount, err := s.queries.UpdateNode(ctx, sqlcgen.UpdateNodeParams{
+		ID:        updated.ID,
+		Name:      updated.Name,
+		ParentID:  updated.ParentID,
+		UpdatedAt: updated.UpdatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("updating node %s: %w", updated.ID, err)
+	}
+	if rowCount == 0 {
+		return fmt.Errorf("updating node %s: no row updated", updated.ID)
+	}
+
+	return nil
+}
+
 func (s *NodeStore) ExistsNode(ctx context.Context, id uuid.UUID) (bool, error) {
 	exists, err := s.queries.ExistsNode(ctx, id)
 	if err != nil {

@@ -376,3 +376,110 @@ func containsID(ids []uuid.UUID, want uuid.UUID) bool {
 	}
 	return false
 }
+
+func TestGetNodeReadsTheCommonColumns(t *testing.T) {
+	store := NewNodeStore(newTestDB(t))
+	folder := mustCreateFolder(t, store, newNode("Docs", nil))
+	file := mustCreateFile(t, store, newNode("a.txt", &folder.ID))
+
+	got, err := store.GetNode(context.Background(), file.ID)
+	if err != nil {
+		t.Fatalf("GetNode: %v", err)
+	}
+
+	if got.ID != file.ID || got.Name != file.Name || got.ParentID == nil || *got.ParentID != folder.ID ||
+		!got.CreatedAt.Equal(file.CreatedAt) || !got.UpdatedAt.Equal(file.UpdatedAt) {
+		t.Errorf("node = %+v, want %+v", got, file.Node)
+	}
+}
+
+func TestIsNodeInSubtree(t *testing.T) {
+	store := NewNodeStore(newTestDB(t))
+	photos := mustCreateFolder(t, store, newNode("Photos", nil))
+	year := mustCreateFolder(t, store, newNode("2026", &photos.ID))
+	trip := mustCreateFolder(t, store, newNode("Trip", &year.ID))
+	docs := mustCreateFolder(t, store, newNode("Docs", nil))
+
+	tests := map[string]struct {
+		rootID, id uuid.UUID
+		want       bool
+	}{
+		"the node itself":  {rootID: photos.ID, id: photos.ID, want: true},
+		"direct child":     {rootID: photos.ID, id: year.ID, want: true},
+		"deep descendant":  {rootID: photos.ID, id: trip.ID, want: true},
+		"unrelated folder": {rootID: photos.ID, id: docs.ID, want: false},
+		"ancestor":         {rootID: year.ID, id: photos.ID, want: false},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			got, err := store.IsNodeInSubtree(context.Background(), tt.rootID, tt.id)
+			if err != nil || got != tt.want {
+				t.Errorf("IsNodeInSubtree = %v, %v, want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateNodeMovesOnlyThatNode(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	photos := mustCreateFolder(t, store, newNode("Photos", nil))
+	trip := mustCreateFolder(t, store, newNode("Trip", nil))
+	beach := mustCreateFile(t, store, newNode("beach.png", &trip.ID))
+	movedAt := trip.UpdatedAt.Add(time.Hour)
+
+	for _, parentID := range []*uuid.UUID{&photos.ID, nil} {
+		moved := trip.Node
+		moved.ParentID, moved.UpdatedAt = parentID, movedAt
+		if err := store.UpdateNode(ctx, moved); err != nil {
+			t.Fatalf("UpdateNode into %v: %v", parentID, err)
+		}
+
+		got, err := store.GetNode(ctx, trip.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got.ParentID == nil) != (parentID == nil) || (parentID != nil && *got.ParentID != *parentID) {
+			t.Errorf("parent = %v, want %v", got.ParentID, parentID)
+		}
+		if got.Name != trip.Name || !got.CreatedAt.Equal(trip.CreatedAt) || !got.UpdatedAt.Equal(movedAt) {
+			t.Errorf("node = %+v, want only parent_id and updated_at changed", got)
+		}
+
+		child, err := store.GetNode(ctx, beach.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *child.ParentID != trip.ID || !child.UpdatedAt.Equal(beach.UpdatedAt) {
+			t.Errorf("child = %+v, want it untouched", child)
+		}
+	}
+}
+
+func TestUpdateNodeFailsWhenNoRowMatches(t *testing.T) {
+	store := NewNodeStore(newTestDB(t))
+
+	if err := store.UpdateNode(context.Background(), newNode("Ghost", nil)); err == nil {
+		t.Error("UpdateNode succeeded, want an error")
+	}
+}
+
+func TestUpdateNodeSavesTheNewName(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	renamed := mustCreateFolder(t, store, newNode("Trip", nil)).Node
+	renamed.Name = "Holidays"
+
+	if err := store.UpdateNode(ctx, renamed); err != nil {
+		t.Fatalf("UpdateNode: %v", err)
+	}
+
+	got, err := store.GetNode(ctx, renamed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != renamed.Name {
+		t.Errorf("name = %q, want %q", got.Name, renamed.Name)
+	}
+}

@@ -165,3 +165,92 @@ func TestDeleteNodeMapsErrors(t *testing.T) {
 		})
 	}
 }
+
+func moveNode(mover *fakeNodeMover, id, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/nodes/"+id+"/move", strings.NewReader(body))
+	return serve(fakeUseCases{nodeMover: mover}, req)
+}
+
+func TestMoveNodeAnswersNoContent(t *testing.T) {
+	tests := map[string]struct {
+		body         string
+		wantParentID *uuid.UUID
+	}{
+		"into a folder":     {body: `{"parent_id":"` + photosID.String() + `"}`, wantParentID: &photosID},
+		"null parent":       {body: `{"parent_id":null}`},
+		"without parent_id": {body: `{}`},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			mover := &fakeNodeMover{}
+
+			rec := moveNode(mover, catPicture.ID.String(), tt.body)
+
+			if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+				t.Errorf("status = %d, body = %q, want 204 and no body", rec.Code, rec.Body)
+			}
+			if mover.got.ID != catPicture.ID || !isSameID(mover.got.ParentID, tt.wantParentID) {
+				t.Errorf("input = %+v, want node %s into %v", mover.got, catPicture.ID, tt.wantParentID)
+			}
+		})
+	}
+}
+
+func TestMoveNodeRejectsAMalformedRequest(t *testing.T) {
+	valid := photosID.String()
+	tests := map[string]struct {
+		id, body string
+	}{
+		"id not a uuid":       {id: "photos", body: `{}`},
+		"parent not a uuid":   {id: valid, body: `{"parent_id":"photos"}`},
+		"empty parent":        {id: valid, body: `{"parent_id":""}`},
+		"parent not a string": {id: valid, body: `{"parent_id":42}`},
+		"unknown field":       {id: valid, body: `{"parent":null}`},
+		"empty body":          {id: valid, body: ""},
+		"not json":            {id: valid, body: "photos"},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			mover := &fakeNodeMover{}
+
+			rec := moveNode(mover, tt.id, tt.body)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400 (body: %s)", rec.Code, rec.Body)
+			}
+			if mover.called {
+				t.Error("the use case was called")
+			}
+		})
+	}
+}
+
+func TestMoveNodeMapsErrors(t *testing.T) {
+	tests := map[string]struct {
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		"unknown node":   {err: nodeuc.ErrNodeNotFound, wantStatus: http.StatusNotFound, wantBody: `{"error":"node not found"}`},
+		"unknown target": {err: nodeuc.ErrParentFolderNotFound, wantStatus: http.StatusNotFound, wantBody: `{"error":"parent folder not found"}`},
+		"name taken":     {err: nodeuc.ErrNameAlreadyTaken, wantStatus: http.StatusConflict, wantBody: `{"error":"name already taken in this folder"}`},
+		"into itself":    {err: nodeuc.ErrFolderMovedIntoItself, wantStatus: http.StatusUnprocessableEntity, wantBody: `{"error":"a folder cannot be moved into itself"}`},
+		"failure":        {err: errors.New("disk full"), wantStatus: http.StatusInternalServerError, wantBody: `{"error":"internal error"}`},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			rec := moveNode(&fakeNodeMover{err: tt.err}, photosID.String(), `{}`)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d (body: %s)", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %s, want it to contain %q", rec.Body, tt.wantBody)
+			}
+			assertNoLeak(t, rec)
+		})
+	}
+}

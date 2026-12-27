@@ -106,6 +106,61 @@ func (q *Queries) ExistsNodeOfKind(ctx context.Context, arg ExistsNodeOfKindPara
 	return exists, err
 }
 
+const getNode = `-- name: GetNode :one
+SELECT id, name, parent_id, created_at, updated_at
+FROM node
+WHERE id = ?1
+`
+
+type GetNodeRow struct {
+	ID        uuid.UUID
+	Name      node.Name
+	ParentID  *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// the columns of node.Node, in its order, so the store casts the row
+// pk_node is the index
+func (q *Queries) GetNode(ctx context.Context, id uuid.UUID) (GetNodeRow, error) {
+	row := q.db.QueryRowContext(ctx, getNode, id)
+	var i GetNodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ParentID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const isNodeInSubtree = `-- name: IsNodeInSubtree :one
+WITH RECURSIVE subtree AS (
+    SELECT root.id FROM node root WHERE root.id = ?1
+    UNION ALL
+    SELECT child.id
+    FROM node child
+    JOIN subtree ON child.parent_id = subtree.id
+)
+SELECT EXISTS (
+    SELECT 1 FROM node n JOIN subtree ON subtree.id = n.id WHERE n.id = ?2
+)
+`
+
+type IsNodeInSubtreeParams struct {
+	RootID uuid.UUID
+	ID     uuid.UUID
+}
+
+// pk_node and idx_node_parent_id_name are the indexes
+func (q *Queries) IsNodeInSubtree(ctx context.Context, arg IsNodeInSubtreeParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isNodeInSubtree, arg.RootID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listNodesByParent = `-- name: ListNodesByParent :many
 SELECT id, kind, name, parent_id, size_bytes, mime_type, created_at, updated_at
 FROM node
@@ -245,4 +300,31 @@ func (q *Queries) ListSubtree(ctx context.Context, id uuid.UUID) ([]ListSubtreeR
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateNode = `-- name: UpdateNode :execrows
+UPDATE node
+SET name = ?1, parent_id = ?2, updated_at = ?3
+WHERE id = ?4
+`
+
+type UpdateNodeParams struct {
+	Name      node.Name
+	ParentID  *uuid.UUID
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+// pk_node is the index
+func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateNode,
+		arg.Name,
+		arg.ParentID,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -58,6 +58,7 @@ type fakeUseCases struct {
 	fileUploader   *fakeFileUploader
 	childrenLister *fakeChildrenLister
 	nodeDeleter    *fakeNodeDeleter
+	nodeMover      *fakeNodeMover
 }
 
 func serve(fakes fakeUseCases, req *http.Request) *httptest.ResponseRecorder {
@@ -65,7 +66,11 @@ func serve(fakes fakeUseCases, req *http.Request) *httptest.ResponseRecorder {
 	router := NewRouter(
 		NewFolderHandler(fakes.folderCreator, logger),
 		NewFileHandler(fakes.fileUploader, logger),
-		NewNodeHandler(fakes.childrenLister, fakes.nodeDeleter, logger),
+		NewNodeHandler(NodeUseCases{
+			ChildrenLister: fakes.childrenLister,
+			NodeDeleter:    fakes.nodeDeleter,
+			NodeMover:      fakes.nodeMover,
+		}, logger),
 	)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -97,5 +102,16 @@ type fakeNodeDeleter struct {
 
 func (f *fakeNodeDeleter) Execute(_ context.Context, input nodeuc.DeleteNodeInput) error {
 	f.got = input
+	return f.err
+}
+
+type fakeNodeMover struct {
+	got    nodeuc.MoveNodeInput
+	called bool
+	err    error
+}
+
+func (f *fakeNodeMover) Execute(_ context.Context, input nodeuc.MoveNodeInput) error {
+	f.got, f.called = input, true
 	return f.err
 }
