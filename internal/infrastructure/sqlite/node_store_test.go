@@ -269,3 +269,110 @@ func TestListChildrenPagesThroughEveryNodeOnce(t *testing.T) {
 		t.Errorf("pages = %s\nwant    %s", got, want)
 	}
 }
+
+func countNodes(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM node").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func TestDeleteNodeTreeDeletesEveryLevelAndReturnsTheFileIDs(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	store := NewNodeStore(db)
+	photos := mustCreateFolder(t, store, newNode("Photos", nil))
+	year := mustCreateFolder(t, store, newNode("2026", &photos.ID))
+	trip := mustCreateFolder(t, store, newNode("Trip", &year.ID))
+	cat := mustCreateFile(t, store, newNode("cat.png", &photos.ID))
+	beach := mustCreateFile(t, store, newNode("beach.png", &trip.ID))
+	sibling := mustCreateFolder(t, store, newNode("Docs", nil))
+	siblingFile := mustCreateFile(t, store, newNode("notes.txt", &sibling.ID))
+
+	fileIDs, err := store.DeleteNodeTree(ctx, photos.ID)
+	if err != nil {
+		t.Fatalf("DeleteNodeTree: %v", err)
+	}
+
+	if len(fileIDs) != 2 || !containsID(fileIDs, cat.ID) || !containsID(fileIDs, beach.ID) {
+		t.Errorf("file IDs = %v, want those of cat.png and beach.png only", fileIDs)
+	}
+	if got := countNodes(t, db); got != 2 {
+		t.Errorf("%d nodes left, want the sibling folder and its file", got)
+	}
+	for _, id := range []uuid.UUID{sibling.ID, siblingFile.ID} {
+		if exists, _ := store.ExistsNode(ctx, id); !exists {
+			t.Errorf("node %s was deleted, want it untouched", id)
+		}
+	}
+}
+
+func TestDeleteNodeTreeDeletesAFileAlone(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	store := NewNodeStore(db)
+	folder := mustCreateFolder(t, store, newNode("Docs", nil))
+	file := mustCreateFile(t, store, newNode("a.txt", &folder.ID))
+
+	fileIDs, err := store.DeleteNodeTree(ctx, file.ID)
+	if err != nil {
+		t.Fatalf("DeleteNodeTree: %v", err)
+	}
+
+	if len(fileIDs) != 1 || fileIDs[0] != file.ID {
+		t.Errorf("file IDs = %v, want [%s]", fileIDs, file.ID)
+	}
+	if got := countNodes(t, db); got != 1 {
+		t.Errorf("%d nodes left, want the parent folder", got)
+	}
+}
+
+func TestDeleteNodeTreeDeletesNothingWhenAStatementFails(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	store := NewNodeStore(db)
+	folder := mustCreateFolder(t, store, newNode("Docs", nil))
+	mustCreateFile(t, store, newNode("a.txt", &folder.ID))
+	if _, err := db.Exec(`CREATE TRIGGER block_folder_delete BEFORE DELETE ON node
+		WHEN old.kind = 'folder' BEGIN SELECT RAISE(ABORT, 'blocked'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.DeleteNodeTree(ctx, folder.ID); err == nil {
+		t.Fatal("DeleteNodeTree succeeded, want the failing statement's error")
+	}
+
+	if got := countNodes(t, db); got != 2 {
+		t.Errorf("%d nodes left, want both: the transaction must roll back", got)
+	}
+}
+
+func TestExistsNodeMatchesFoldersAndFiles(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	folder := mustCreateFolder(t, store, newNode("Docs", nil))
+	file := mustCreateFile(t, store, newNode("a.txt", &folder.ID))
+
+	for label, tt := range map[string]struct {
+		id   uuid.UUID
+		want bool
+	}{"folder": {folder.ID, true}, "file": {file.ID, true}, "missing": {uuid.NewV7(), false}} {
+		t.Run(label, func(t *testing.T) {
+			got, err := store.ExistsNode(ctx, tt.id)
+			if err != nil || got != tt.want {
+				t.Errorf("ExistsNode = %v, %v, want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func containsID(ids []uuid.UUID, want uuid.UUID) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
+}

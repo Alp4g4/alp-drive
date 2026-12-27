@@ -18,13 +18,18 @@ type childrenLister interface {
 	Execute(ctx context.Context, input nodeuc.ListChildrenInput) (nodeuc.ChildrenPage, error)
 }
 
+type nodeDeleter interface {
+	Execute(ctx context.Context, input nodeuc.DeleteNodeInput) error
+}
+
 type NodeHandler struct {
 	childrenLister childrenLister
+	nodeDeleter    nodeDeleter
 	errorWriter
 }
 
-func NewNodeHandler(lister childrenLister, logger *slog.Logger) *NodeHandler {
-	return &NodeHandler{childrenLister: lister, errorWriter: errorWriter{logger: logger}}
+func NewNodeHandler(lister childrenLister, deleter nodeDeleter, logger *slog.Logger) *NodeHandler {
+	return &NodeHandler{childrenLister: lister, nodeDeleter: deleter, errorWriter: errorWriter{logger: logger}}
 }
 
 func (h *NodeHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +46,21 @@ func (h *NodeHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, toNodeListResponse(page))
+}
+
+func (h *NodeHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.writeError(w, r, fmt.Errorf("%w: id must be a uuid", errMalformed))
+		return
+	}
+
+	if err := h.nodeDeleter.Execute(r.Context(), nodeuc.DeleteNodeInput{ID: id}); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type listNodesQuery url.Values

@@ -43,6 +43,30 @@ func (q *Queries) CreateNode(ctx context.Context, arg CreateNodeParams) error {
 	return err
 }
 
+const deleteNode = `-- name: DeleteNode :exec
+DELETE FROM node WHERE id = ?1
+`
+
+// pk_node is the index
+func (q *Queries) DeleteNode(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteNode, id)
+	return err
+}
+
+const existsNode = `-- name: ExistsNode :one
+SELECT EXISTS (
+    SELECT 1 FROM node WHERE id = ?1
+)
+`
+
+// pk_node is the index
+func (q *Queries) ExistsNode(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRowContext(ctx, existsNode, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const existsNodeByParentAndName = `-- name: ExistsNodeByParentAndName :one
 SELECT EXISTS (
     SELECT 1 FROM node WHERE parent_id IS ?1 AND name = ?2
@@ -168,6 +192,48 @@ func (q *Queries) ListNodesByParentAfter(ctx context.Context, arg ListNodesByPar
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubtree = `-- name: ListSubtree :many
+WITH RECURSIVE subtree AS (
+    SELECT root.id, root.kind, 0 AS depth FROM node root WHERE root.id = ?1
+    UNION ALL
+    SELECT child.id, child.kind, subtree.depth + 1 AS depth
+    FROM node child
+    JOIN subtree ON child.parent_id = subtree.id
+)
+SELECT subtree.id, subtree.kind, subtree.depth FROM subtree ORDER BY subtree.depth DESC
+`
+
+type ListSubtreeRow struct {
+	ID    string
+	Kind  string
+	Depth int64
+}
+
+// the node and everything under it, the deepest first, so a node comes after its descendants
+// pk_node and idx_node_parent_id_name are the indexes
+func (q *Queries) ListSubtree(ctx context.Context, id uuid.UUID) ([]ListSubtreeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSubtree, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSubtreeRow
+	for rows.Next() {
+		var i ListSubtreeRow
+		if err := rows.Scan(&i.ID, &i.Kind, &i.Depth); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

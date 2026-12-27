@@ -17,11 +17,12 @@ const (
 )
 
 type NodeStore struct {
+	db      *sql.DB
 	queries *sqlcgen.Queries
 }
 
 func NewNodeStore(db *sql.DB) *NodeStore {
-	return &NodeStore{queries: sqlcgen.New(db)}
+	return &NodeStore{db: db, queries: sqlcgen.New(db)}
 }
 
 func (s *NodeStore) ExistsFolder(ctx context.Context, id uuid.UUID) (bool, error) {
@@ -125,4 +126,47 @@ func toChildren(rows []sqlcgen.Node) (nodeuc.Children, error) {
 	}
 
 	return children, nil
+}
+
+func (s *NodeStore) ExistsNode(ctx context.Context, id uuid.UUID) (bool, error) {
+	exists, err := s.queries.ExistsNode(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("checking node %s: %w", id, err)
+	}
+
+	return exists, nil
+}
+
+func (s *NodeStore) DeleteNodeTree(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("beginning deletion of node %s: %w", id, err)
+	}
+	defer tx.Rollback()
+
+	queries := s.queries.WithTx(tx)
+	subtree, err := queries.ListSubtree(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("selecting subtree of node %s: %w", id, err)
+	}
+
+	var fileIDs []uuid.UUID
+	for _, row := range subtree {
+		nodeID, err := uuid.Parse(row.ID)
+		if err != nil {
+			return nil, fmt.Errorf("node %q has an invalid id: %w", row.ID, err)
+		}
+		if err := queries.DeleteNode(ctx, nodeID); err != nil {
+			return nil, fmt.Errorf("deleting node %s: %w", nodeID, err)
+		}
+		if row.Kind == kindFile {
+			fileIDs = append(fileIDs, nodeID)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("committing deletion of node %s: %w", id, err)
+	}
+
+	return fileIDs, nil
 }

@@ -36,3 +36,25 @@ WHERE n.parent_id IS sqlc.narg(parent_id)
            AND n.name > (SELECT prev.name FROM node prev WHERE prev.id = @after_id)))
 ORDER BY n.kind DESC, n.name
 LIMIT @limit_count;
+
+-- name: ExistsNode :one
+-- pk_node is the index
+SELECT EXISTS (
+    SELECT 1 FROM node WHERE id = @id
+);
+
+-- name: ListSubtree :many
+-- the node and everything under it, the deepest first, so a node comes after its descendants
+-- pk_node and idx_node_parent_id_name are the indexes
+WITH RECURSIVE subtree AS (
+    SELECT root.id, root.kind, 0 AS depth FROM node root WHERE root.id = @id
+    UNION ALL
+    SELECT child.id, child.kind, subtree.depth + 1 AS depth
+    FROM node child
+    JOIN subtree ON child.parent_id = subtree.id
+)
+SELECT subtree.id, subtree.kind, subtree.depth FROM subtree ORDER BY subtree.depth DESC;
+
+-- name: DeleteNode :exec
+-- pk_node is the index
+DELETE FROM node WHERE id = @id;

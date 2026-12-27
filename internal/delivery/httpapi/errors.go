@@ -26,6 +26,9 @@ func (e errorWriter) writeError(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, nodeuc.ErrParentFolderNotFound):
 		writeJSON(w, http.StatusNotFound, errorResponse{Error: "parent folder not found"})
 
+	case errors.Is(err, nodeuc.ErrNodeNotFound):
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "node not found"})
+
 	case errors.Is(err, nodeuc.ErrNameAlreadyTaken):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "name already taken in this folder"})
 
