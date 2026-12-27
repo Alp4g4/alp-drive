@@ -2,7 +2,7 @@
 name: Spec
 about: A product need, described from the user's side, to be split into tasks
 title: ""
-labels: []
+labels: [spec]
 ---
 
 ## Context
