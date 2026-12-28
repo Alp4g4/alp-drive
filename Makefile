@@ -58,9 +58,12 @@ check: ## everything CI runs: a change is done when this passes
 clean: ## remove the build output and the coverage profile
 	rm -rf $(BIN_DIR) cover.out
 
-skill-reload: ## update the alp-agora plugins of this project
+skill-reload: ## install or update the alp-agora plugins of this project
 	claude plugin marketplace update alp-agora
-	@for p in $(PLUGINS); do claude plugin update $$p@alp-agora --scope project || exit 1; done
+	@for p in $(PLUGINS); do \
+		claude plugin install $$p@alp-agora --scope project && \
+		claude plugin update $$p@alp-agora --scope project || exit 1; \
+	done
 
 agent-dev: ## run the dev agent on a task: make agent-dev task=4
 	@test -n "$(task)" || (echo "usage: make agent-dev task=<issue>" && exit 1)
