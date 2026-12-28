@@ -89,6 +89,8 @@ you and the options you see, then stop. Never guess around a blocker.
    issues it depends on: write the body to a temporary file, then
    `gh issue create --title "<imperative title>" --body-file <file> --label task --parent <spec>`.
    The title says what the pull request will do, like a commit title.
+   Create the tasks without asking for confirmation; the human reviews them on
+   GitHub.
 
 7. **Comment the plan on the spec**: the tasks in their order, with the
    acceptance criteria each one covers, what can be done in parallel, the
