@@ -11,8 +11,9 @@ import (
 
 type moveNodeRepository interface {
 	folderChecker
-	nodeFinder
+	ExistsNode(ctx context.Context, id uuid.UUID) (bool, error)
 	ExistsNodeByName(ctx context.Context, parentID *uuid.UUID, name node.Name) (bool, error)
+	GetNode(ctx context.Context, id uuid.UUID) (node.Node, error)
 	IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (bool, error)
 	UpdateNode(ctx context.Context, updated node.Node) error
 }
