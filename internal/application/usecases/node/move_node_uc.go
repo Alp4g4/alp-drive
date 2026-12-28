@@ -11,9 +11,8 @@ import (
 
 type moveNodeRepository interface {
 	folderChecker
-	ExistsNode(ctx context.Context, id uuid.UUID) (bool, error)
+	nodeFinder
 	ExistsNodeByName(ctx context.Context, parentID *uuid.UUID, name node.Name) (bool, error)
-	GetNode(ctx context.Context, id uuid.UUID) (node.Node, error)
 	IsNodeInSubtree(ctx context.Context, rootID, id uuid.UUID) (bool, error)
 	UpdateNode(ctx context.Context, updated node.Node) error
 }
@@ -33,7 +32,7 @@ type MoveNodeInput struct {
 }
 
 func (uc *MoveNodeUC) Execute(ctx context.Context, input MoveNodeInput) error {
-	moved, err := uc.findNode(ctx, input.ID)
+	moved, err := findNode(ctx, uc.nodes, input.ID)
 	if err != nil {
 		return err
 	}
@@ -52,25 +51,6 @@ func (uc *MoveNodeUC) Execute(ctx context.Context, input MoveNodeInput) error {
 	}
 
 	return nil
-}
-
-func (uc *MoveNodeUC) findNode(ctx context.Context, id uuid.UUID) (node.Node, error) {
-	zero := node.Node{}
-
-	exists, err := uc.nodes.ExistsNode(ctx, id)
-	if err != nil {
-		return zero, fmt.Errorf("checking node %s: %w", id, err)
-	}
-	if !exists {
-		return zero, ErrNodeNotFound
-	}
-
-	found, err := uc.nodes.GetNode(ctx, id)
-	if err != nil {
-		return zero, fmt.Errorf("loading node %s: %w", id, err)
-	}
-
-	return found, nil
 }
 
 func (uc *MoveNodeUC) ensureFolderAcceptsNode(ctx context.Context, folderID *uuid.UUID, moved node.Node) error {
