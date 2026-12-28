@@ -59,6 +59,7 @@ type fakeUseCases struct {
 	childrenLister *fakeChildrenLister
 	nodeDeleter    *fakeNodeDeleter
 	nodeMover      *fakeNodeMover
+	nodeRenamer    *fakeNodeRenamer
 }
 
 func serve(fakes fakeUseCases, req *http.Request) *httptest.ResponseRecorder {
@@ -70,6 +71,7 @@ func serve(fakes fakeUseCases, req *http.Request) *httptest.ResponseRecorder {
 			ChildrenLister: fakes.childrenLister,
 			NodeDeleter:    fakes.nodeDeleter,
 			NodeMover:      fakes.nodeMover,
+			NodeRenamer:    fakes.nodeRenamer,
 		}, logger),
 	)
 	rec := httptest.NewRecorder()

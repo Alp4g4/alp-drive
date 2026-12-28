@@ -483,3 +483,72 @@ func TestUpdateNodeSavesTheNewName(t *testing.T) {
 		t.Errorf("name = %q, want %q", got.Name, renamed.Name)
 	}
 }
+
+func TestUpdateNodeAllowsACaseOnlyRename(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	renamed := mustCreateFile(t, store, newNode("report.pdf", nil)).Node
+
+	taken, err := store.ExistsNodeByName(ctx, nil, "Report.pdf")
+	if err != nil || taken {
+		t.Fatalf("ExistsNodeByName = %v, %v, want the name to be free", taken, err)
+	}
+	renamed.Name = "Report.pdf"
+	if err := store.UpdateNode(ctx, renamed); err != nil {
+		t.Fatalf("UpdateNode: %v", err)
+	}
+
+	got, err := store.GetNode(ctx, renamed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Report.pdf" {
+		t.Errorf("name = %q, want Report.pdf", got.Name)
+	}
+}
+
+func TestUpdateNodeRenamingAFolderLeavesItsChildUntouched(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	renamed := mustCreateFolder(t, store, newNode("Trip", nil)).Node
+	child := mustCreateFile(t, store, newNode("beach.png", &renamed.ID))
+	renamed.Name, renamed.UpdatedAt = "Holidays", renamed.UpdatedAt.Add(time.Hour)
+
+	if err := store.UpdateNode(ctx, renamed); err != nil {
+		t.Fatalf("UpdateNode: %v", err)
+	}
+
+	got, err := store.GetNode(ctx, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != child.Name || *got.ParentID != renamed.ID || !got.UpdatedAt.Equal(child.UpdatedAt) {
+		t.Errorf("child = %+v, want it untouched", got)
+	}
+}
+
+func TestUpdateNodeRejectsATakenName(t *testing.T) {
+	ctx := context.Background()
+	store := NewNodeStore(newTestDB(t))
+	photos := mustCreateFolder(t, store, newNode("Photos", nil))
+	docs := mustCreateFolder(t, store, newNode("Docs", nil))
+	mustCreateFile(t, store, newNode("cat.png", &photos.ID))
+	dog := mustCreateFile(t, store, newNode("dog.png", &photos.ID))
+
+	for label, tt := range map[string]struct {
+		renamed node.Node
+		name    node.Name
+	}{
+		"in a folder": {renamed: dog.Node, name: "cat.png"},
+		"at the root": {renamed: docs.Node, name: "Photos"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			renamed := tt.renamed
+			renamed.Name = tt.name
+
+			if err := store.UpdateNode(ctx, renamed); err == nil {
+				t.Error("UpdateNode succeeded, want the unique index to reject it")
+			}
+		})
+	}
+}

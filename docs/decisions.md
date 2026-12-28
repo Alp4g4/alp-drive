@@ -76,3 +76,11 @@ own checks, not a field update, and it leaves `PATCH` free for renaming.
 The checks of a move and its update are not in one transaction: two concurrent
 moves could still put a folder inside its own subtree. Accepted for a drive with
 a single user.
+
+## Renaming a node
+
+A rename is `PATCH /api/nodes/{id}`: it updates a field, unlike a move. The body
+accepts `name` only, so a move cannot be hidden in it.
+
+Renaming a node to its current name writes nothing, `updated_at` included, like
+moving a node into its current folder.

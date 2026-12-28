@@ -118,6 +118,21 @@ func TestAppCreatesFolderThenUploadsFileInIt(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/nodes/"+file.ID, strings.NewReader(`{"name":"dog.png"}`)))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("PATCH /api/nodes/{id}: status %d, body %s", rec.Code, rec.Body)
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nodes?parent_id="+folder.ID, nil))
+	if !strings.Contains(rec.Body.String(), `"name":"dog.png"`) || strings.Contains(rec.Body.String(), `"name":"cat.png"`) {
+		t.Errorf("GET /api/nodes: body %s, want the file under its new name only", rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.ContentDir, file.ID)); err != nil {
+		t.Errorf("content of the renamed file not stored: %v", err)
+	}
+
+	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/nodes/"+folder.ID, nil))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /api/nodes: status %d, body %s", rec.Code, rec.Body)
