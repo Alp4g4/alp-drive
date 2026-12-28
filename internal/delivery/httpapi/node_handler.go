@@ -26,10 +26,15 @@ type nodeMover interface {
 	Execute(ctx context.Context, input nodeuc.MoveNodeInput) error
 }
 
+type nodeRenamer interface {
+	Execute(ctx context.Context, input nodeuc.RenameNodeInput) error
+}
+
 type NodeUseCases struct {
 	ChildrenLister childrenLister
 	NodeDeleter    nodeDeleter
 	NodeMover      nodeMover
+	NodeRenamer    nodeRenamer
 }
 
 type NodeHandler struct {
@@ -97,6 +102,35 @@ func (h *NodeHandler) Move(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *NodeHandler) Rename(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID("id", r.PathValue("id"))
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	var req renameNodeRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	if err := h.useCases.NodeRenamer.Execute(r.Context(), req.toInput(id)); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type renameNodeRequest struct {
+	Name string `json:"name"`
+}
+
+func (req renameNodeRequest) toInput(id uuid.UUID) nodeuc.RenameNodeInput {
+	return nodeuc.RenameNodeInput{ID: id, Name: req.Name}
 }
 
 type moveNodeRequest struct {

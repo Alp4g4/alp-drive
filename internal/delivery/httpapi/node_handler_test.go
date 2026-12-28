@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -243,6 +244,106 @@ func TestMoveNodeMapsErrors(t *testing.T) {
 	for label, tt := range tests {
 		t.Run(label, func(t *testing.T) {
 			rec := moveNode(&fakeNodeMover{err: tt.err}, photosID.String(), `{}`)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d (body: %s)", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("body = %s, want it to contain %q", rec.Body, tt.wantBody)
+			}
+			assertNoLeak(t, rec)
+		})
+	}
+}
+
+type fakeNodeRenamer struct {
+	got    nodeuc.RenameNodeInput
+	called bool
+	err    error
+}
+
+func (f *fakeNodeRenamer) Execute(_ context.Context, input nodeuc.RenameNodeInput) error {
+	f.got, f.called = input, true
+	return f.err
+}
+
+func renameNode(renamer *fakeNodeRenamer, id, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPatch, "/api/nodes/"+id, strings.NewReader(body))
+	return serve(fakeUseCases{nodeRenamer: renamer}, req)
+}
+
+func TestRenameNodeAnswersNoContent(t *testing.T) {
+	tests := map[string]struct {
+		body     string
+		wantName string
+	}{
+		"a name":       {body: `{"name":"dog.png"}`, wantName: "dog.png"},
+		"null name":    {body: `{"name":null}`},
+		"without name": {body: `{}`},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			renamer := &fakeNodeRenamer{}
+
+			rec := renameNode(renamer, catPicture.ID.String(), tt.body)
+
+			if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+				t.Errorf("status = %d, body = %q, want 204 and no body", rec.Code, rec.Body)
+			}
+			want := nodeuc.RenameNodeInput{ID: catPicture.ID, Name: tt.wantName}
+			if renamer.got != want {
+				t.Errorf("input = %+v, want %+v", renamer.got, want)
+			}
+		})
+	}
+}
+
+func TestRenameNodeRejectsAMalformedRequest(t *testing.T) {
+	valid := photosID.String()
+	tests := map[string]struct {
+		id, body string
+	}{
+		"id not a uuid":     {id: "photos", body: `{"name":"a"}`},
+		"name not a string": {id: valid, body: `{"name":42}`},
+		"parent_id":         {id: valid, body: `{"name":"a","parent_id":null}`},
+		"unknown field":     {id: valid, body: `{"title":"a"}`},
+		"empty body":        {id: valid, body: ""},
+		"not json":          {id: valid, body: "photos"},
+		"two objects":       {id: valid, body: `{"name":"a"}{}`},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			renamer := &fakeNodeRenamer{}
+
+			rec := renameNode(renamer, tt.id, tt.body)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400 (body: %s)", rec.Code, rec.Body)
+			}
+			if renamer.called {
+				t.Error("the use case was called")
+			}
+		})
+	}
+}
+
+func TestRenameNodeMapsErrors(t *testing.T) {
+	tests := map[string]struct {
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		"invalid name": {err: node.ErrInvalidName, wantStatus: http.StatusUnprocessableEntity, wantBody: `{"error":"` + node.ErrInvalidName.Error() + `"}`},
+		"unknown node": {err: nodeuc.ErrNodeNotFound, wantStatus: http.StatusNotFound, wantBody: `{"error":"node not found"}`},
+		"name taken":   {err: nodeuc.ErrNameAlreadyTaken, wantStatus: http.StatusConflict, wantBody: `{"error":"name already taken in this folder"}`},
+		"failure":      {err: errors.New("disk full"), wantStatus: http.StatusInternalServerError, wantBody: `{"error":"internal error"}`},
+	}
+
+	for label, tt := range tests {
+		t.Run(label, func(t *testing.T) {
+			rec := renameNode(&fakeNodeRenamer{err: tt.err}, photosID.String(), `{"name":"a"}`)
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d (body: %s)", rec.Code, tt.wantStatus, rec.Body)

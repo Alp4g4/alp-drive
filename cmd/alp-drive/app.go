@@ -23,6 +23,7 @@ type UseCases struct {
 	ListChildren *nodeuc.ListChildrenUC
 	DeleteNode   *nodeuc.DeleteNodeUC
 	MoveNode     *nodeuc.MoveNodeUC
+	RenameNode   *nodeuc.RenameNodeUC
 }
 
 type App struct {
@@ -52,6 +53,7 @@ func NewApp(cfg Config) (*App, error) {
 		ListChildren: nodeuc.NewListChildrenUC(nodes),
 		DeleteNode:   nodeuc.NewDeleteNodeUC(nodes, contents),
 		MoveNode:     nodeuc.NewMoveNodeUC(nodes, clk),
+		RenameNode:   nodeuc.NewRenameNodeUC(nodes, clk),
 	}
 
 	logger := newLogger(cfg)
@@ -61,6 +63,7 @@ func NewApp(cfg Config) (*App, error) {
 		ChildrenLister: useCases.ListChildren,
 		NodeDeleter:    useCases.DeleteNode,
 		NodeMover:      useCases.MoveNode,
+		NodeRenamer:    useCases.RenameNode,
 	}, logger)
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
